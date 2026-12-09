@@ -62,7 +62,7 @@
             <div class="flex items-center gap-2 min-w-0">
                 <span id="gps-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24] shrink-0"></span>
                 <span id="gps-status-label" class="text-xs font-extrabold text-teal-100 truncate">
-                    GPS Simulato • Pronto
+                    GPS Sim • Corsa
                 </span>
             </div>
 
@@ -107,6 +107,28 @@
                         </button>
                         <button
                             type="button"
+                            id="select-gps-real-btn"
+                            class="px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-800 text-slate-200 hover:text-white border border-slate-700 transition"
+                        >
+                            GPS Reale
+                        </button>
+                        <button
+                            type="button"
+                            id="toggle-voice-km-btn"
+                            class="px-2 py-1 rounded-lg text-[10px] font-extrabold bg-teal-400 text-slate-950 transition"
+                        >
+                            🔔 1 Km ON
+                        </button>
+                        <button
+                            type="button"
+                            id="test-voice-km-btn"
+                            title="Prova il campanellino e il riepilogo chilometrico"
+                            class="px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-800 hover:bg-slate-700 text-teal-200 border border-slate-700 transition"
+                        >
+                            Prova
+                        </button>
+                    </div>
+
                     <div class="flex items-center gap-1 flex-wrap justify-end shrink-0">
                         <label for="weight-input" class="text-[10px] font-bold text-slate-300">Kg:</label>
                         <input
@@ -446,6 +468,7 @@
     <script>
         (() => {
             const HISTORY_STORAGE_KEY = 'runtastic_pro_sessions_v1';
+            const PROFILE_STORAGE_KEY = 'runtastic_pro_profile_v1';
 
             const ACTIVITIES = {
                 run: { label: 'Corsa', icon: '🏃', met: 9.8, defaultSpeedKmh: 10.5 },
@@ -457,6 +480,7 @@
             let isTrainerOpen = false;
             let activityType = 'run';
             let gpsMode = 'sim';
+            let gpsRealActive = false;
             let isRunning = false;
             let elapsedSec = 0;
             let lapStartSec = 0;
@@ -465,7 +489,6 @@
             let lastAnnouncedKm = 0;
             let voiceKmEnabled = true;
             let userProfile = { weightKg: 72, ageYears: 35, heightCm: 175 };
-            const PROFILE_STORAGE_KEY = 'runtastic_pro_profile_v1';
 
             let mainIntervalId = null;
             let lastTickTs = null;
@@ -538,7 +561,6 @@
                 const heightCm = Math.min(230, Math.max(120, Number(userProfile.heightCm) || 175));
                 const act = ACTIVITIES[activityType] || ACTIVITIES.run;
 
-                // Stima BMR (media neutro-bilanciata su peso, altezza ed età) e correzione su intensità/passo
                 const baseBmrPerDay = (10 * weightKg) + (6.25 * heightCm) - (5 * ageYears) - 78;
                 const bmrPerHour = Math.max(45, baseBmrPerDay / 24);
                 const intensityFactor = isRunning || elapsedSec > 0
@@ -588,7 +610,6 @@
                 renderMetrics();
             }
 
-            // Segnale acustico gentile (campanellino armonico, zero sintesi vocale)
             function playGentleChime() {
                 try {
                     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -822,15 +843,52 @@
             function startGeolocationWatch() {
                 stopGeolocationWatch();
                 if (!navigator.geolocation) {
-                    showToast('Geolocalizzazione non supportata: uso GPS simulato');
+                    gpsRealActive = false;
+                    updateGpsUi();
+                    showToast('Geolocalizzazione non supportata: resto in GPS Sim');
                     setGpsMode('sim');
                     return;
                 }
-                lastRealCoords = null;
+
+                navigator.geolocation.getCurrentPosition(
+                    (pos) => {
+                        const { latitude, longitude, speed } = pos.coords || {};
+                        if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
+                            gpsRealActive = true;
+                            lastRealCoords = { lat: latitude, lng: longitude };
+                            if (typeof speed === 'number' && Number.isFinite(speed) && speed >= 0) {
+                                speedKmh = speed * 3.6;
+                            }
+                            if (routePoints.length === 1 && routePoints[0].lat === 40.8265 && routePoints[0].lng === 8.5625) {
+                                routePoints = [{ lat: latitude, lng: longitude }];
+                            } else {
+                                routePoints.push({ lat: latitude, lng: longitude });
+                                if (routePoints.length > 260) routePoints.shift();
+                            }
+                            updateGpsUi();
+                            renderMetrics();
+                            showToast('GPS reale agganciato');
+                        }
+                    },
+                    (err) => {
+                        console.warn('GPS reale getCurrentPosition errore:', err);
+                        gpsRealActive = false;
+                        const msg = err && err.code === 1
+                            ? 'Permesso GPS negato: resto in GPS Sim'
+                            : 'Segnale GPS reale non disponibile: resto in GPS Sim';
+                        showToast(msg);
+                        setGpsMode('sim');
+                    },
+                    { enableHighAccuracy: true, maximumAge: 1500, timeout: 10000 }
+                );
+
                 geoWatchId = navigator.geolocation.watchPosition(
                     (pos) => {
                         const { latitude, longitude, speed } = pos.coords || {};
                         if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
+
+                        gpsRealActive = true;
+                        updateGpsUi();
 
                         if (typeof speed === 'number' && Number.isFinite(speed) && speed >= 0) {
                             speedKmh = speed * 3.6;
@@ -852,11 +910,12 @@
                         renderMetrics();
                     },
                     (err) => {
-                        console.warn('GPS reale errore:', err);
-                        showToast('GPS reale non disponibile, attivo GPS simulato');
+                        console.warn('GPS reale watchPosition errore:', err);
+                        gpsRealActive = false;
+                        showToast('GPS reale non disponibile, torno in GPS Sim');
                         setGpsMode('sim');
                     },
-                    { enableHighAccuracy: true, maximumAge: 1500, timeout: 8000 }
+                    { enableHighAccuracy: true, maximumAge: 1500, timeout: 10000 }
                 );
             }
 
@@ -867,10 +926,15 @@
                 const realBtn = document.getElementById('select-gps-real-btn');
                 const act = ACTIVITIES[activityType] || ACTIVITIES.run;
 
-                if (gpsMode === 'real') {
+                if (gpsMode === 'real' && gpsRealActive) {
                     if (dot) dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399] shrink-0';
-                    if (label) label.textContent = `GPS Reale • ${act.label}`;
+                    if (label) label.textContent = `GPS Reale Attivo • ${act.label}`;
                     if (realBtn) realBtn.className = 'px-2 py-1 rounded-lg text-[10px] font-extrabold bg-emerald-400 text-slate-950 transition';
+                    if (simBtn) simBtn.className = 'px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-800 text-slate-200 hover:text-white border border-slate-700 transition';
+                } else if (gpsMode === 'real') {
+                    if (dot) dot.className = 'w-2.5 h-2.5 rounded-full bg-sky-400 animate-pulse shadow-[0_0_8px_#38bdf8] shrink-0';
+                    if (label) label.textContent = `Ricerca GPS Reale • ${act.label}`;
+                    if (realBtn) realBtn.className = 'px-2 py-1 rounded-lg text-[10px] font-extrabold bg-sky-400 text-slate-950 transition';
                     if (simBtn) simBtn.className = 'px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-800 text-slate-200 hover:text-white border border-slate-700 transition';
                 } else {
                     if (dot) dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24] shrink-0';
@@ -883,8 +947,9 @@
             function setGpsMode(mode) {
                 gpsMode = mode === 'real' ? 'real' : 'sim';
                 if (gpsMode === 'real') {
-                    if (isRunning) startGeolocationWatch();
+                    startGeolocationWatch();
                 } else {
+                    gpsRealActive = false;
                     stopGeolocationWatch();
                 }
                 updateGpsUi();
