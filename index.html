@@ -1,0 +1,1351 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Cronometro Allenamento &amp; Extra</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+            box-sizing: border-box;
+        }
+        body {
+            background: radial-gradient(circle at top, #08202c 0%, #020811 70%);
+            color: #f8fafc;
+            min-height: 100dvh;
+            padding-bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
+            overflow-x: hidden;
+        }
+        .master-stopwatch-rect {
+            background: linear-gradient(165deg, rgba(10, 32, 46, 0.96) 0%, rgba(3, 12, 22, 0.99) 100%);
+            border: 1px solid rgba(45, 212, 191, 0.28);
+            box-shadow: 0 16px 34px -12px rgba(0, 0, 0, 0.85);
+        }
+        .side-rect-tile {
+            background: linear-gradient(180deg, rgba(11, 33, 48, 0.94) 0%, rgba(5, 16, 28, 0.98) 100%);
+            border: 1px solid rgba(56, 189, 248, 0.22);
+            border-radius: 1rem;
+        }
+        .stopwatch-dial {
+            background: radial-gradient(circle at 50% 35%, rgba(20, 184, 166, 0.14) 0%, rgba(7, 22, 34, 0.96) 72%);
+            border: 2px solid rgba(45, 212, 191, 0.35);
+            box-shadow: inset 0 0 24px rgba(20, 184, 166, 0.14), 0 8px 20px -8px rgba(0, 0, 0, 0.75);
+        }
+        .panel-card {
+            background: linear-gradient(180deg, rgba(11, 26, 42, 0.94) 0%, rgba(4, 12, 22, 0.98) 100%);
+            border: 1px solid rgba(56, 189, 248, 0.18);
+            box-shadow: 0 12px 24px -12px rgba(0, 0, 0, 0.75);
+        }
+        .tabular-nums {
+            font-variant-numeric: tabular-nums;
+        }
+        #toast-box {
+            transition: transform 0.22s ease, opacity 0.22s ease;
+        }
+        .native-app-header {
+            padding-top: max(0.5rem, env(safe-area-inset-top, 0px));
+        }
+        .native-bottom-nav {
+            padding-bottom: max(0.45rem, env(safe-area-inset-bottom, 0px));
+        }
+    </style>
+</head>
+<body>
+    <!-- Barra superiore stile app nativa mobile -->
+    <header class="native-app-header sticky top-0 z-30 backdrop-blur-md bg-[#030a12]/95 border-b border-teal-400/15 px-3 py-2">
+        <div class="max-w-xl mx-auto flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+                <span id="gps-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24] shrink-0"></span>
+                <span id="gps-status-label" class="text-xs font-extrabold text-teal-100 truncate">
+                    GPS Simulato • Pronto
+                </span>
+            </div>
+
+            <div class="flex items-center gap-1 shrink-0">
+                <button
+                    type="button"
+                    data-activity="run"
+                    class="activity-btn px-2 py-1 rounded-lg text-[10px] font-extrabold bg-teal-400 text-slate-950 transition"
+                >
+                    🏃 Corsa
+                </button>
+                <button
+                    type="button"
+                    data-activity="walk"
+                    class="activity-btn px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-800 text-slate-300 hover:text-white border border-slate-700 transition"
+                >
+                    🚶 Cammino
+                </button>
+                <button
+                    type="button"
+                    data-activity="bike"
+                    class="activity-btn px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-800 text-slate-300 hover:text-white border border-slate-700 transition"
+                >
+                    🚴 Bici
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main id="app-main-container" class="max-w-xl mx-auto px-2.5 pt-2 space-y-2">
+        <!-- PAGINA 1: SOLO CRONOMETRO, DISTANZA, VELOCITÀ, PASSO, CALORIE, GIRI & TRACCIATO -->
+        <div id="page-stopwatch" class="space-y-2">
+            <section class="master-stopwatch-rect rounded-2xl p-2.5 space-y-2">
+                <div class="flex items-center justify-between gap-1.5 pb-1.5 border-b border-slate-800/80">
+                    <div class="flex items-center gap-1 flex-wrap" role="group" aria-label="Scelta modalità GPS e Avviso Km">
+                        <button
+                            type="button"
+                            id="select-gps-sim-btn"
+                            class="px-2 py-1 rounded-lg text-[10px] font-extrabold bg-amber-400 text-slate-950 transition"
+                        >
+                            GPS Sim
+                        </button>
+                        <button
+                            type="button"
+                    <div class="flex items-center gap-1 flex-wrap justify-end shrink-0">
+                        <label for="weight-input" class="text-[10px] font-bold text-slate-300">Kg:</label>
+                        <input
+                            id="weight-input"
+                            type="number"
+                            min="35"
+                            max="220"
+                            value="72"
+                            aria-label="Peso in chilogrammi"
+                            class="w-12 rounded-lg bg-slate-900 border border-slate-700 px-1 py-0.5 text-[11px] font-extrabold text-white text-center tabular-nums"
+                        >
+                        <label for="age-input" class="text-[10px] font-bold text-slate-300">Anni:</label>
+                        <input
+                            id="age-input"
+                            type="number"
+                            min="10"
+                            max="110"
+                            value="35"
+                            aria-label="Età in anni"
+                            class="w-11 rounded-lg bg-slate-900 border border-slate-700 px-1 py-0.5 text-[11px] font-extrabold text-white text-center tabular-nums"
+                        >
+                        <label for="height-input" class="text-[10px] font-bold text-slate-300">Cm:</label>
+                        <input
+                            id="height-input"
+                            type="number"
+                            min="120"
+                            max="230"
+                            value="175"
+                            aria-label="Altezza in centimetri"
+                            class="w-12 rounded-lg bg-slate-900 border border-slate-700 px-1 py-0.5 text-[11px] font-extrabold text-white text-center tabular-nums"
+                        >
+                    </div>
+                </div>
+
+                <!-- Griglia integrata compatta: Rettangolo Sinistro, Quadrante Cronometro Centrale, Rettangolo Destro -->
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-stretch">
+                    <!-- Rettangolo Lato Sinistro: Distanza & Passo Medio -->
+                    <div class="side-rect-tile sm:col-span-3 p-2.5 grid grid-cols-2 sm:grid-cols-1 sm:content-between gap-1.5">
+                        <div>
+                            <p class="text-[9px] font-black uppercase tracking-wider text-teal-300">Distanza</p>
+                            <p id="metric-distance" class="text-sm sm:text-base font-black text-white tabular-nums">0,00 km</p>
+                        </div>
+                        <div class="sm:pt-1.5 sm:border-t sm:border-slate-800/90 text-right sm:text-left">
+                            <p class="text-[9px] font-black uppercase tracking-wider text-sky-300">Passo Medio</p>
+                            <p id="metric-pace" class="text-xs sm:text-sm font-black text-sky-200 tabular-nums">--:-- /km</p>
+                        </div>
+                    </div>
+
+                    <!-- Quadrante Cronometro Centrale discreto -->
+                    <div class="stopwatch-dial sm:col-span-6 rounded-2xl p-2 flex flex-col items-center justify-center relative overflow-hidden">
+                        <div class="w-28 h-28 sm:w-32 sm:h-32 rounded-full border border-teal-400/30 bg-slate-950/75 flex flex-col items-center justify-center px-1 text-center shadow-inner">
+                            <span class="text-[8px] font-extrabold uppercase tracking-widest text-teal-300/80">
+                                Cronometro
+                            </span>
+                            <div id="main-stopwatch" class="text-lg sm:text-xl font-black text-white tabular-nums tracking-tight my-0.5">
+                                00:00:00
+                            </div>
+                            <span id="main-stopwatch-tenths" class="text-[10px] font-extrabold text-teal-300 tabular-nums leading-none mb-0.5">
+                                .0s
+                            </span>
+                            <span id="current-lap-timer" class="text-[9px] font-bold text-amber-300 tabular-nums leading-tight">
+                                Giro: 00:00:00
+                            </span>
+                        </div>
+                        <p id="voice-km-last-readout" class="text-[10px] text-teal-200/85 font-medium mt-1 text-center truncate max-w-full px-1">
+                            Avviso campanellino ogni 1 km: distanza, tempo e passo
+                        </p>
+                    </div>
+
+                    <!-- Rettangolo Lato Destro: Velocità & Calorie -->
+                    <div class="side-rect-tile sm:col-span-3 p-2.5 grid grid-cols-2 sm:grid-cols-1 sm:content-between gap-1.5">
+                        <div>
+                            <p class="text-[9px] font-black uppercase tracking-wider text-emerald-300">Velocità</p>
+                            <p id="metric-speed" class="text-sm sm:text-base font-black text-emerald-300 tabular-nums">0,0 km/h</p>
+                        </div>
+                        <div class="sm:pt-1.5 sm:border-t sm:border-slate-800/90 text-right sm:text-left">
+                            <p class="text-[9px] font-black uppercase tracking-wider text-amber-300">Calorie</p>
+                            <p id="metric-calories" class="text-xs sm:text-sm font-black text-amber-300 tabular-nums">0 kcal</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Controlli Cronometro compatti stile app -->
+                <div class="grid grid-cols-4 gap-1.5 pt-0.5">
+                    <button
+                        type="button"
+                        id="start-pause-btn"
+                        class="min-h-[42px] px-1.5 py-2 rounded-xl text-xs font-black bg-emerald-400 hover:bg-emerald-300 active:scale-[0.98] text-slate-950 shadow transition"
+                    >
+                        ▶ Avvia
+                    </button>
+                    <button
+                        type="button"
+                        id="lap-btn"
+                        class="min-h-[42px] px-1.5 py-2 rounded-xl text-xs font-black bg-amber-400 hover:bg-amber-300 active:scale-[0.98] text-slate-950 shadow transition"
+                    >
+                        🏁 Giro
+                    </button>
+                    <button
+                        type="button"
+                        id="finish-save-btn"
+                        class="min-h-[42px] px-1.5 py-2 rounded-xl text-xs font-extrabold bg-sky-400 hover:bg-sky-300 active:scale-[0.98] text-slate-950 shadow transition"
+                    >
+                        ✔ Salva
+                    </button>
+                    <button
+                        type="button"
+                        id="reset-session-btn"
+                        class="min-h-[42px] px-1.5 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-slate-100 border border-slate-700 transition"
+                    >
+                        ↺ Azzera
+                    </button>
+                </div>
+            </section>
+
+            <!-- Mappa / Tracciato compatto -->
+            <section class="panel-card rounded-2xl p-2 space-y-1.5">
+                <div class="flex items-center justify-between gap-2 px-1">
+                    <span class="text-[10px] font-black uppercase tracking-wider text-teal-300">
+                        Tracciato Percorso
+                    </span>
+                    <span id="route-points-badge" class="text-[10px] font-bold text-slate-400 tabular-nums">
+                        1 punto
+                    </span>
+                </div>
+                <div class="w-full h-24 sm:h-28 rounded-xl overflow-hidden bg-slate-950 border border-slate-800">
+                    <canvas id="route-canvas" class="w-full h-full block"></canvas>
+                </div>
+            </section>
+
+            <!-- Giri / Parziali -->
+            <section class="panel-card rounded-2xl p-2.5 space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                    <h2 class="text-[11px] font-black uppercase tracking-wider text-white">
+                        Giri / Parziali
+                    </h2>
+                    <span id="laps-count-badge" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-teal-500/15 text-teal-300 border border-teal-400/25 tabular-nums">
+                        0 giri
+                    </span>
+                </div>
+                <div id="laps-list" class="space-y-1 max-h-28 overflow-y-auto pr-0.5">
+                    <p class="text-[11px] text-slate-400 py-1">Nessun giro registrato. Premi "🏁 Giro" per segnare un parziale.</p>
+                </div>
+            </section>
+        </div>
+
+        <!-- PAGINA 2: TUTTO IL RESTO (BRANI, CONFRONTO SESSIONI, PERSONAL TRAINER & STORICO) -->
+        <div id="page-extras" class="hidden space-y-2.5">
+            <!-- Importazione & riproduzione brani locali -->
+            <section class="panel-card rounded-2xl p-3 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-xs font-black uppercase tracking-wider text-white">
+                            I Tuoi Brani
+                        </h2>
+                        <p class="text-[10px] text-slate-400">
+                            Importa brani dal dispositivo per ascoltarli durante l'allenamento
+                        </p>
+                    </div>
+                    <label
+                        for="audio-file-input"
+                        class="px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold bg-teal-400 hover:bg-teal-300 text-slate-950 cursor-pointer transition shrink-0"
+                    >
+                        + Importa Brani
+                    </label>
+                    <input id="audio-file-input" type="file" accept="audio/*" multiple class="hidden">
+                </div>
+
+                <div class="flex items-center justify-between gap-2 bg-slate-950/80 border border-slate-800/90 rounded-xl px-2.5 py-1.5">
+                    <div class="min-w-0">
+                        <p id="now-playing-title" class="text-xs font-extrabold text-teal-200 truncate">
+                            Nessun brano importato
+                        </p>
+                        <p id="playlist-track-meta" class="text-[10px] text-slate-400 truncate">
+                            Tocca "+ Importa Brani" per scegliere i tuoi file audio
+                        </p>
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                        <button
+                            type="button"
+                            id="prev-track-btn"
+                            aria-label="Brano precedente"
+                            class="px-2 py-1 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
+                        >
+                            ⏮
+                        </button>
+                        <button
+                            type="button"
+                            id="next-track-btn"
+                            aria-label="Brano successivo"
+                            class="px-2 py-1 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
+                        >
+                            ⏭
+                        </button>
+                    </div>
+                </div>
+
+                <select
+                    id="imported-tracks-select"
+                    aria-label="Elenco brani importati"
+                    class="hidden w-full rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-xs font-bold text-white"
+                ></select>
+
+                <audio id="custom-audio-player" controls class="w-full h-9 rounded-xl"></audio>
+            </section>
+
+            <!-- Confronto con sessione passata -->
+            <section class="panel-card rounded-2xl p-3 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                    <h2 class="text-xs font-black uppercase tracking-wider text-white">
+                        Confronto Sessione
+                    </h2>
+                    <span id="compare-delta-badge" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-800 text-slate-300 border border-slate-700 tabular-nums">
+                        In attesa
+                    </span>
+                </div>
+
+                <select
+                    id="compare-session-select"
+                    class="w-full rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-xs font-bold text-white focus:outline-none focus:border-teal-400"
+                >
+                    <option value="">Seleziona una sessione salvata...</option>
+                </select>
+
+                <div id="compare-session-summary" class="bg-slate-950/80 border border-slate-800/90 rounded-xl p-2 text-[11px] text-slate-300">
+                    Salva almeno una sessione per confrontare distanza, tempo e passo.
+                </div>
+            </section>
+
+            <!-- Personal Trainer Mezza Maratona & Maratona: mostrato solo su richiesta -->
+            <section class="panel-card rounded-2xl p-3 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-xs font-black uppercase tracking-wider text-white">
+                            Personal Trainer • Mezza &amp; Maratona
+                        </h2>
+                        <p class="text-[10px] text-slate-400">
+                            Apri il piano gara solo quando ti serve
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        id="toggle-trainer-btn"
+                        class="px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold bg-amber-400 hover:bg-amber-300 text-slate-950 transition shrink-0"
+                    >
+                        Apri Trainer
+                    </button>
+                </div>
+
+                <div id="trainer-panel" class="hidden pt-2 border-t border-slate-800/90 space-y-2">
+                    <div class="grid grid-cols-3 gap-1.5">
+                        <div>
+                            <label for="race-distance-select" class="block text-[9px] font-extrabold uppercase text-slate-400 mb-0.5">Gara</label>
+                            <select id="race-distance-select" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-1.5 py-1 text-[11px] font-bold text-white">
+                                <option value="21.0975">Mezza (21,1 km)</option>
+                                <option value="42.195">Maratona (42,2 km)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="race-target-time" class="block text-[9px] font-extrabold uppercase text-slate-400 mb-0.5">Obiettivo</label>
+                            <input
+                                id="race-target-time"
+                                type="text"
+                                value="01:45:00"
+                                placeholder="HH:MM:SS"
+                                class="w-full rounded-lg bg-slate-900 border border-slate-700 px-1.5 py-1 text-[11px] font-extrabold text-white text-center tabular-nums"
+                            >
+                        </div>
+                        <div>
+                            <label for="race-weeks-select" class="block text-[9px] font-extrabold uppercase text-slate-400 mb-0.5">Settimane</label>
+                            <select id="race-weeks-select" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-1.5 py-1 text-[11px] font-bold text-white">
+                                <option value="8">8 sett.</option>
+                                <option value="12" selected>12 sett.</option>
+                                <option value="16">16 sett.</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div id="trainer-guidance-box" class="bg-slate-950/90 border border-teal-400/25 rounded-xl p-2 text-[11px] text-teal-100 space-y-1">
+                        <!-- Popolato dinamicamente via JS -->
+                    </div>
+
+                    <div id="trainer-weekly-plan" class="space-y-1 max-h-40 overflow-y-auto pr-0.5">
+                        <!-- Popolato dinamicamente via JS -->
+                    </div>
+                </div>
+            </section>
+
+            <!-- Sessioni salvate -->
+            <section class="panel-card rounded-2xl p-3 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                    <h2 class="text-xs font-black uppercase tracking-wider text-white">
+                        Sessioni Salvate
+                    </h2>
+                    <button
+                        type="button"
+                        id="clear-history-btn"
+                        class="text-[10px] font-bold text-rose-400 hover:text-rose-300 transition"
+                    >
+                        Svuota storico
+                    </button>
+                </div>
+                <div id="history-list" class="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
+                    <p class="text-[11px] text-slate-400 py-1">Nessuna sessione salvata.</p>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- Barra di navigazione inferiore stile app nativa -->
+    <nav class="native-bottom-nav fixed bottom-0 inset-x-0 z-30 backdrop-blur-md bg-[#030a12]/95 border-t border-teal-400/20 px-2.5 pt-1.5">
+        <div class="max-w-xl mx-auto grid grid-cols-2 gap-2">
+            <button
+                type="button"
+                id="nav-tab-stopwatch"
+                class="min-h-[38px] py-1.5 rounded-xl text-xs font-black bg-teal-400 text-slate-950 transition"
+            >
+                ⏱️ Cronometro &amp; Dati
+            </button>
+            <button
+                type="button"
+                id="nav-tab-extras"
+                class="min-h-[38px] py-1.5 rounded-xl text-xs font-bold bg-slate-800/90 text-slate-200 hover:text-white border border-slate-700 transition"
+            >
+                🎧 Brani, Sfide &amp; Trainer
+            </button>
+        </div>
+    </nav>
+
+    <!-- Avviso toast -->
+    <div id="toast-box" class="fixed bottom-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 translate-y-2">
+        <div id="toast-text" class="px-3.5 py-1.5 rounded-full bg-slate-900 text-teal-100 border border-teal-400/50 text-xs font-extrabold shadow-2xl whitespace-nowrap">
+            Pronto
+        </div>
+    </div>
+
+    <script>
+        (() => {
+            const HISTORY_STORAGE_KEY = 'runtastic_pro_sessions_v1';
+
+            const ACTIVITIES = {
+                run: { label: 'Corsa', icon: '🏃', met: 9.8, defaultSpeedKmh: 10.5 },
+                walk: { label: 'Cammino', icon: '🚶', met: 4.3, defaultSpeedKmh: 5.4 },
+                bike: { label: 'Bici', icon: '🚴', met: 8.0, defaultSpeedKmh: 21.0 }
+            };
+
+            let activePage = 'stopwatch';
+            let isTrainerOpen = false;
+            let activityType = 'run';
+            let gpsMode = 'sim';
+            let isRunning = false;
+            let elapsedSec = 0;
+            let lapStartSec = 0;
+            let distanceKm = 0;
+            let speedKmh = 0;
+            let lastAnnouncedKm = 0;
+            let voiceKmEnabled = true;
+            let userProfile = { weightKg: 72, ageYears: 35, heightCm: 175 };
+            const PROFILE_STORAGE_KEY = 'runtastic_pro_profile_v1';
+
+            let mainIntervalId = null;
+            let lastTickTs = null;
+            let geoWatchId = null;
+            let lastRealCoords = null;
+
+            let routePoints = [{ lat: 40.8265, lng: 8.5625 }];
+            let laps = [];
+            let savedSessions = [];
+            let importedTracks = [];
+            let currentTrackIdx = -1;
+
+            function formatDuration(totalSec) {
+                const safe = Math.max(0, Math.floor(Number(totalSec) || 0));
+                const hrs = Math.floor(safe / 3600);
+                const mins = Math.floor((safe % 3600) / 60);
+                const secs = safe % 60;
+                return [hrs, mins, secs].map(n => String(n).padStart(2, '0')).join(':');
+            }
+
+            function formatTenths(totalSec) {
+                const safe = Math.max(0, Number(totalSec) || 0);
+                const tenths = Math.floor((safe - Math.floor(safe)) * 10);
+                return `.${tenths}s`;
+            }
+
+            function formatPaceSecPerKm(secPerKm) {
+                if (!Number.isFinite(secPerKm) || secPerKm <= 0 || secPerKm > 3600) {
+                    return '--:-- /km';
+                }
+                const rounded = Math.round(secPerKm);
+                const mins = Math.floor(rounded / 60);
+                const secs = rounded % 60;
+                return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')} /km`;
+            }
+
+            function parseTargetTimeToSec(str) {
+                const parts = String(str || '').trim().split(':').map(Number);
+                if (parts.length === 3 && parts.every(n => Number.isFinite(n) && n >= 0)) {
+                    return parts[0] * 3600 + parts[1] * 60 + parts[2];
+                }
+                if (parts.length === 2 && parts.every(n => Number.isFinite(n) && n >= 0)) {
+                    return parts[0] * 3600 + parts[1] * 60;
+                }
+                return 6300;
+            }
+
+            function showToast(msg) {
+                const box = document.getElementById('toast-box');
+                const txt = document.getElementById('toast-text');
+                if (!box || !txt) return;
+                txt.textContent = msg;
+                box.classList.remove('opacity-0', 'translate-y-2');
+                box.classList.add('opacity-100', 'translate-y-0');
+                clearTimeout(showToast._timer);
+                showToast._timer = setTimeout(() => {
+                    box.classList.remove('opacity-100', 'translate-y-0');
+                    box.classList.add('opacity-0', 'translate-y-2');
+                }, 2400);
+            }
+
+            function getCurrentPaceSecPerKm() {
+                if (distanceKm <= 0.01 || elapsedSec <= 0) return 0;
+                return elapsedSec / distanceKm;
+            }
+
+            function getCaloriesBurned() {
+                const weightKg = Math.min(220, Math.max(35, Number(userProfile.weightKg) || 72));
+                const ageYears = Math.min(110, Math.max(10, Number(userProfile.ageYears) || 35));
+                const heightCm = Math.min(230, Math.max(120, Number(userProfile.heightCm) || 175));
+                const act = ACTIVITIES[activityType] || ACTIVITIES.run;
+
+                // Stima BMR (media neutro-bilanciata su peso, altezza ed età) e correzione su intensità/passo
+                const baseBmrPerDay = (10 * weightKg) + (6.25 * heightCm) - (5 * ageYears) - 78;
+                const bmrPerHour = Math.max(45, baseBmrPerDay / 24);
+                const intensityFactor = isRunning || elapsedSec > 0
+                    ? Math.min(2.2, Math.max(0.65, speedKmh / act.defaultSpeedKmh))
+                    : 1;
+                const metScale = act.met / 8.0;
+                const hours = elapsedSec / 3600;
+                return Math.round(bmrPerHour * metScale * intensityFactor * hours);
+            }
+
+            function loadUserProfile() {
+                try {
+                    const raw = localStorage.getItem(PROFILE_STORAGE_KEY);
+                    if (raw) {
+                        const parsed = JSON.parse(raw);
+                        userProfile = {
+                            weightKg: Math.min(220, Math.max(35, Number(parsed.weightKg) || 72)),
+                            ageYears: Math.min(110, Math.max(10, Number(parsed.ageYears) || 35)),
+                            heightCm: Math.min(230, Math.max(120, Number(parsed.heightCm) || 175))
+                        };
+                    }
+                } catch (_) {}
+
+                const wEl = document.getElementById('weight-input');
+                const aEl = document.getElementById('age-input');
+                const hEl = document.getElementById('height-input');
+                if (wEl) wEl.value = String(userProfile.weightKg);
+                if (aEl) aEl.value = String(userProfile.ageYears);
+                if (hEl) hEl.value = String(userProfile.heightCm);
+            }
+
+            function saveUserProfileFromInputs() {
+                const wEl = document.getElementById('weight-input');
+                const aEl = document.getElementById('age-input');
+                const hEl = document.getElementById('height-input');
+
+                userProfile = {
+                    weightKg: Math.min(220, Math.max(35, Number(wEl?.value) || 72)),
+                    ageYears: Math.min(110, Math.max(10, Number(aEl?.value) || 35)),
+                    heightCm: Math.min(230, Math.max(120, Number(hEl?.value) || 175))
+                };
+
+                try {
+                    localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(userProfile));
+                } catch (_) {}
+
+                renderMetrics();
+            }
+
+            // Segnale acustico gentile (campanellino armonico, zero sintesi vocale)
+            function playGentleChime() {
+                try {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (!AudioCtx) return;
+                    if (!playGentleChime._ctx) {
+                        playGentleChime._ctx = new AudioCtx();
+                    }
+                    const ctx = playGentleChime._ctx;
+                    if (ctx.state === 'suspended') {
+                        ctx.resume().catch(() => {});
+                    }
+                    const now = ctx.currentTime;
+                    const notes = [523.25, 659.25];
+                    notes.forEach((freq, idx) => {
+                        const osc = ctx.createOscillator();
+                        const gain = ctx.createGain();
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+                        gain.gain.setValueAtTime(0.0001, now + idx * 0.14);
+                        gain.gain.exponentialRampToValueAtTime(0.07, now + idx * 0.14 + 0.03);
+                        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.14 + 0.36);
+                        osc.connect(gain);
+                        gain.connect(ctx.destination);
+                        osc.start(now + idx * 0.14);
+                        osc.stop(now + idx * 0.14 + 0.38);
+                    });
+                } catch (_) {}
+            }
+
+            function speakKmUpdate(kmMilestone, isTest = false) {
+                const distVal = isTest && distanceKm < 0.05 ? 1.0 : distanceKm;
+                const kmLabel = distVal.toFixed(2).replace('.', ',');
+                const paceLabel = formatPaceSecPerKm(getCurrentPaceSecPerKm());
+                const kcal = getCaloriesBurned();
+
+                const summaryShort = isTest
+                    ? `Avviso km: ${kmLabel} km • ${formatDuration(elapsedSec)} • ${paceLabel} • ${kcal} kcal`
+                    : `🔔 ${kmMilestone}° km: ${kmLabel} km in ${formatDuration(elapsedSec)} • ${paceLabel}`;
+
+                const readoutEl = document.getElementById('voice-km-last-readout');
+                if (readoutEl) readoutEl.textContent = summaryShort;
+
+                playGentleChime();
+                showToast(summaryShort);
+            }
+
+            function haversineKm(lat1, lon1, lat2, lon2) {
+                const R = 6371;
+                const toRad = d => (d * Math.PI) / 180;
+                const dLat = toRad(lat2 - lat1);
+                const dLon = toRad(lon2 - lon1);
+                const a =
+                    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+                    Math.sin(dLon / 2) * Math.sin(dLon / 2);
+                return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+            }
+
+            function appendSimulatedPoint(deltaKm) {
+                const last = routePoints[routePoints.length - 1] || { lat: 40.8265, lng: 8.5625 };
+                const angle = elapsedSec * 0.045;
+                const degStep = Math.max(0.00004, deltaKm / 111);
+                const nextPt = {
+                    lat: last.lat + Math.sin(angle) * degStep,
+                    lng: last.lng + Math.cos(angle * 0.8) * degStep * 1.25
+                };
+                routePoints.push(nextPt);
+                if (routePoints.length > 260) {
+                    routePoints.shift();
+                }
+            }
+
+            function drawRouteCanvas() {
+                const canvas = document.getElementById('route-canvas');
+                if (!canvas) return;
+                const rect = canvas.getBoundingClientRect();
+                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                const width = Math.max(120, Math.floor(rect.width));
+                const height = Math.max(70, Math.floor(rect.height));
+
+                if (canvas.width !== Math.floor(width * dpr) || canvas.height !== Math.floor(height * dpr)) {
+                    canvas.width = Math.floor(width * dpr);
+                    canvas.height = Math.floor(height * dpr);
+                }
+
+                const ctx = canvas.getContext('2d');
+                if (!ctx) return;
+                ctx.save();
+                ctx.scale(dpr, dpr);
+
+                ctx.fillStyle = '#030b14';
+                ctx.fillRect(0, 0, width, height);
+
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
+                ctx.lineWidth = 1;
+                const step = 24;
+                for (let x = step; x < width; x += step) {
+                    ctx.beginPath();
+                    ctx.moveTo(x, 0);
+                    ctx.lineTo(x, height);
+                    ctx.stroke();
+                }
+                for (let y = step; y < height; y += step) {
+                    ctx.beginPath();
+                    ctx.moveTo(0, y);
+                    ctx.lineTo(width, y);
+                    ctx.stroke();
+                }
+
+                const badge = document.getElementById('route-points-badge');
+                if (badge) {
+                    badge.textContent = `${routePoints.length} ${routePoints.length === 1 ? 'punto' : 'punti'}`;
+                }
+
+                if (routePoints.length === 1) {
+                    ctx.fillStyle = '#2dd4bf';
+                    ctx.beginPath();
+                    ctx.arc(width / 2, height / 2, 5.5, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                    return;
+                }
+
+                let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
+                for (const p of routePoints) {
+                    if (p.lat < minLat) minLat = p.lat;
+                    if (p.lat > maxLat) maxLat = p.lat;
+                    if (p.lng < minLng) minLng = p.lng;
+                    if (p.lng > maxLng) maxLng = p.lng;
+                }
+
+                const pad = 12;
+                const spanLat = Math.max(0.00015, maxLat - minLat);
+                const spanLng = Math.max(0.00015, maxLng - minLng);
+
+                const toXY = (pt) => {
+                    const nx = (pt.lng - minLng) / spanLng;
+                    const ny = (pt.lat - minLat) / spanLat;
+                    const x = pad + nx * (width - pad * 2);
+                    const y = (height - pad) - ny * (height - pad * 2);
+                    return { x, y };
+                };
+
+                ctx.strokeStyle = '#2dd4bf';
+                ctx.lineWidth = 3;
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                ctx.beginPath();
+                routePoints.forEach((pt, i) => {
+                    const { x, y } = toXY(pt);
+                    if (i === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                });
+                ctx.stroke();
+
+                const startXY = toXY(routePoints[0]);
+                const endXY = toXY(routePoints[routePoints.length - 1]);
+
+                ctx.fillStyle = '#38bdf8';
+                ctx.beginPath();
+                ctx.arc(startXY.x, startXY.y, 4, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#34d399';
+                ctx.beginPath();
+                ctx.arc(endXY.x, endXY.y, 5, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            }
+
+            function renderMetrics() {
+                const mainSw = document.getElementById('main-stopwatch');
+                const mainTenths = document.getElementById('main-stopwatch-tenths');
+                const lapTimer = document.getElementById('current-lap-timer');
+                const distEl = document.getElementById('metric-distance');
+                const speedEl = document.getElementById('metric-speed');
+                const paceEl = document.getElementById('metric-pace');
+                const calEl = document.getElementById('metric-calories');
+
+                if (mainSw) mainSw.textContent = formatDuration(elapsedSec);
+                if (mainTenths) mainTenths.textContent = formatTenths(elapsedSec);
+                if (lapTimer) lapTimer.textContent = `Giro: ${formatDuration(Math.max(0, elapsedSec - lapStartSec))}`;
+                if (distEl) distEl.textContent = `${distanceKm.toFixed(2).replace('.', ',')} km`;
+                if (speedEl) speedEl.textContent = `${speedKmh.toFixed(1).replace('.', ',')} km/h`;
+                if (paceEl) paceEl.textContent = formatPaceSecPerKm(getCurrentPaceSecPerKm());
+                if (calEl) calEl.textContent = `${getCaloriesBurned()} kcal`;
+
+                drawRouteCanvas();
+                updateComparisonLive();
+            }
+
+            function tickMainLoop() {
+                if (!isRunning) return;
+                const now = performance.now();
+                if (!lastTickTs) lastTickTs = now;
+                const dtSec = Math.min(1.0, Math.max(0.01, (now - lastTickTs) / 1000));
+                lastTickTs = now;
+
+                elapsedSec += dtSec;
+
+                if (gpsMode === 'sim') {
+                    const act = ACTIVITIES[activityType] || ACTIVITIES.run;
+                    const wave = 1 + 0.08 * Math.sin(elapsedSec * 0.25);
+                    speedKmh = act.defaultSpeedKmh * wave;
+                    const deltaKm = (speedKmh / 3600) * dtSec;
+                    distanceKm += deltaKm;
+                    appendSimulatedPoint(deltaKm);
+                }
+
+                const wholeKm = Math.floor(distanceKm);
+                if (wholeKm > lastAnnouncedKm && wholeKm >= 1) {
+                    lastAnnouncedKm = wholeKm;
+                    if (voiceKmEnabled) {
+                        speakKmUpdate(wholeKm, false);
+                    }
+                }
+
+                renderMetrics();
+            }
+
+            function stopGeolocationWatch() {
+                if (geoWatchId !== null && navigator.geolocation) {
+                    try {
+                        navigator.geolocation.clearWatch(geoWatchId);
+                    } catch (_) {}
+                    geoWatchId = null;
+                }
+            }
+
+            function startGeolocationWatch() {
+                stopGeolocationWatch();
+                if (!navigator.geolocation) {
+                    showToast('Geolocalizzazione non supportata: uso GPS simulato');
+                    setGpsMode('sim');
+                    return;
+                }
+                lastRealCoords = null;
+                geoWatchId = navigator.geolocation.watchPosition(
+                    (pos) => {
+                        const { latitude, longitude, speed } = pos.coords || {};
+                        if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
+
+                        if (typeof speed === 'number' && Number.isFinite(speed) && speed >= 0) {
+                            speedKmh = speed * 3.6;
+                        }
+
+                        if (lastRealCoords && isRunning) {
+                            const segKm = haversineKm(lastRealCoords.lat, lastRealCoords.lng, latitude, longitude);
+                            if (segKm > 0.001 && segKm < 0.25) {
+                                distanceKm += segKm;
+                                if (!(typeof speed === 'number' && speed > 0)) {
+                                    speedKmh = Math.min(60, segKm * 3600);
+                                }
+                            }
+                        }
+
+                        lastRealCoords = { lat: latitude, lng: longitude };
+                        routePoints.push({ lat: latitude, lng: longitude });
+                        if (routePoints.length > 260) routePoints.shift();
+                        renderMetrics();
+                    },
+                    (err) => {
+                        console.warn('GPS reale errore:', err);
+                        showToast('GPS reale non disponibile, attivo GPS simulato');
+                        setGpsMode('sim');
+                    },
+                    { enableHighAccuracy: true, maximumAge: 1500, timeout: 8000 }
+                );
+            }
+
+            function updateGpsUi() {
+                const dot = document.getElementById('gps-dot');
+                const label = document.getElementById('gps-status-label');
+                const simBtn = document.getElementById('select-gps-sim-btn');
+                const realBtn = document.getElementById('select-gps-real-btn');
+                const act = ACTIVITIES[activityType] || ACTIVITIES.run;
+
+                if (gpsMode === 'real') {
+                    if (dot) dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399] shrink-0';
+                    if (label) label.textContent = `GPS Reale • ${act.label}`;
+                    if (realBtn) realBtn.className = 'px-2 py-1 rounded-lg text-[10px] font-extrabold bg-emerald-400 text-slate-950 transition';
+                    if (simBtn) simBtn.className = 'px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-800 text-slate-200 hover:text-white border border-slate-700 transition';
+                } else {
+                    if (dot) dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24] shrink-0';
+                    if (label) label.textContent = `GPS Sim • ${act.label}`;
+                    if (simBtn) simBtn.className = 'px-2 py-1 rounded-lg text-[10px] font-extrabold bg-amber-400 text-slate-950 transition';
+                    if (realBtn) realBtn.className = 'px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-800 text-slate-200 hover:text-white border border-slate-700 transition';
+                }
+            }
+
+            function setGpsMode(mode) {
+                gpsMode = mode === 'real' ? 'real' : 'sim';
+                if (gpsMode === 'real') {
+                    if (isRunning) startGeolocationWatch();
+                } else {
+                    stopGeolocationWatch();
+                }
+                updateGpsUi();
+            }
+
+            function setRunningState(nextRunning) {
+                isRunning = Boolean(nextRunning);
+                const btn = document.getElementById('start-pause-btn');
+                if (isRunning) {
+                    lastTickTs = performance.now();
+                    if (!mainIntervalId) {
+                        mainIntervalId = setInterval(tickMainLoop, 100);
+                    }
+                    if (gpsMode === 'real') {
+                        startGeolocationWatch();
+                    }
+                    if (btn) {
+                        btn.textContent = '⏸ Pausa';
+                        btn.className = 'min-h-[42px] px-1.5 py-2 rounded-xl text-xs font-black bg-amber-400 hover:bg-amber-300 active:scale-[0.98] text-slate-950 shadow transition';
+                    }
+                } else {
+                    if (mainIntervalId) {
+                        clearInterval(mainIntervalId);
+                        mainIntervalId = null;
+                    }
+                    lastTickTs = null;
+                    if (btn) {
+                        btn.textContent = '▶ Avvia';
+                        btn.className = 'min-h-[42px] px-1.5 py-2 rounded-xl text-xs font-black bg-emerald-400 hover:bg-emerald-300 active:scale-[0.98] text-slate-950 shadow transition';
+                    }
+                }
+                updateGpsUi();
+                renderMetrics();
+            }
+
+            function resetSession() {
+                setRunningState(false);
+                stopGeolocationWatch();
+                elapsedSec = 0;
+                lapStartSec = 0;
+                distanceKm = 0;
+                speedKmh = 0;
+                lastAnnouncedKm = 0;
+                lastRealCoords = null;
+                routePoints = [{ lat: 40.8265, lng: 8.5625 }];
+                laps = [];
+                const readoutEl = document.getElementById('voice-km-last-readout');
+                if (readoutEl) readoutEl.textContent = 'Avviso campanellino ogni 1 km: distanza, tempo e passo';
+                renderLaps();
+                renderMetrics();
+                showToast('Cronometro azzerato');
+            }
+
+            function renderLaps() {
+                const listEl = document.getElementById('laps-list');
+                const badgeEl = document.getElementById('laps-count-badge');
+                if (badgeEl) badgeEl.textContent = `${laps.length} ${laps.length === 1 ? 'giro' : 'giri'}`;
+                if (!listEl) return;
+
+                if (laps.length === 0) {
+                    listEl.innerHTML = `<p class="text-[11px] text-slate-400 py-1">Nessun giro registrato. Premi "🏁 Giro" per segnare un parziale.</p>`;
+                    return;
+                }
+
+                listEl.innerHTML = laps.slice().reverse().map(lap => `
+                    <div class="flex items-center justify-between gap-2 bg-slate-950/85 border border-slate-800/90 rounded-xl px-2.5 py-1.5 text-[11px] tabular-nums">
+                        <span class="font-black text-amber-300">Giro #${lap.num}</span>
+                        <span class="text-slate-300">Parz: <strong class="text-white">${formatDuration(lap.splitSec)}</strong></span>
+                        <span class="text-teal-300 font-bold">${lap.distKm.toFixed(2).replace('.', ',')} km</span>
+                        <span class="text-sky-300 font-bold">${lap.pace}</span>
+                    </div>
+                `).join('');
+            }
+
+            function addLap() {
+                const splitSec = Math.max(1, Math.round(elapsedSec - lapStartSec));
+                const prevKm = laps.length > 0 ? laps[laps.length - 1].cumDistKm : 0;
+                const lapDist = Math.max(0.01, distanceKm - prevKm);
+                const pace = formatPaceSecPerKm(splitSec / lapDist);
+
+                laps.push({
+                    num: laps.length + 1,
+                    splitSec,
+                    totalSec: Math.round(elapsedSec),
+                    distKm: lapDist,
+                    cumDistKm: distanceKm,
+                    pace
+                });
+                lapStartSec = elapsedSec;
+                renderLaps();
+                showToast(`Giro #${laps.length} salvato (${formatDuration(splitSec)})`);
+            }
+
+            function loadHistory() {
+                try {
+                    const raw = localStorage.getItem(HISTORY_STORAGE_KEY);
+                    const parsed = raw ? JSON.parse(raw) : [];
+                    savedSessions = Array.isArray(parsed) ? parsed : [];
+                } catch (_) {
+                    savedSessions = [];
+                }
+                renderHistoryAndCompare();
+            }
+
+            function saveHistory() {
+                try {
+                    localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(savedSessions));
+                } catch (_) {}
+            }
+
+            function saveCurrentSession() {
+                if (elapsedSec < 1 && distanceKm <= 0) {
+                    showToast('Avvia prima il cronometro per salvare');
+                    return;
+                }
+                setRunningState(false);
+                const act = ACTIVITIES[activityType] || ACTIVITIES.run;
+                const session = {
+                    id: 'sess-' + Date.now(),
+                    dateLabel: new Date().toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }),
+                    activity: activityType,
+                    activityLabel: act.label,
+                    activityIcon: act.icon,
+                    durationSec: Math.round(elapsedSec),
+                    distanceKm: Number(distanceKm.toFixed(3)),
+                    avgSpeedKmh: Number((distanceKm > 0 && elapsedSec > 0 ? (distanceKm / (elapsedSec / 3600)) : speedKmh).toFixed(1)),
+                    calories: getCaloriesBurned(),
+                    lapsCount: laps.length
+                };
+                savedSessions.unshift(session);
+                if (savedSessions.length > 30) savedSessions.pop();
+                saveHistory();
+                renderHistoryAndCompare();
+                showToast('Sessione salvata nello storico');
+            }
+
+            function renderHistoryAndCompare() {
+                const listEl = document.getElementById('history-list');
+                const selEl = document.getElementById('compare-session-select');
+
+                if (selEl) {
+                    const prevVal = selEl.value;
+                    selEl.innerHTML = `<option value="">Seleziona una sessione salvata...</option>` +
+                        savedSessions.map(s =>
+                            `<option value="${s.id}">${s.activityIcon} ${s.dateLabel} • ${s.distanceKm.toFixed(2).replace('.', ',')} km • ${formatDuration(s.durationSec)}</option>`
+                        ).join('');
+                    if (prevVal && savedSessions.some(s => s.id === prevVal)) {
+                        selEl.value = prevVal;
+                    } else if (savedSessions.length > 0 && !selEl.value) {
+                        selEl.value = savedSessions[0].id;
+                    }
+                }
+
+                if (listEl) {
+                    if (savedSessions.length === 0) {
+                        listEl.innerHTML = `<p class="text-[11px] text-slate-400 py-1">Nessuna sessione salvata.</p>`;
+                    } else {
+                        listEl.innerHTML = savedSessions.map(s => {
+                            const pace = s.distanceKm > 0 ? formatPaceSecPerKm(s.durationSec / s.distanceKm) : '--:-- /km';
+                            return `
+                                <div class="flex items-center justify-between gap-2 bg-slate-950/85 border border-slate-800/90 rounded-xl px-2.5 py-2 text-[11px]">
+                                    <div class="min-w-0">
+                                        <p class="font-extrabold text-white truncate">${s.activityIcon} ${s.activityLabel} • <span class="text-teal-300 tabular-nums">${s.distanceKm.toFixed(2).replace('.', ',')} km</span></p>
+                                        <p class="text-[10px] text-slate-400 tabular-nums">${s.dateLabel} • ${formatDuration(s.durationSec)} • ${pace} • ${s.calories} kcal</p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        data-del-session="${s.id}"
+                                        class="del-sess-btn px-2 py-1 rounded-lg text-[10px] font-bold bg-rose-950/80 text-rose-300 border border-rose-500/30 hover:bg-rose-600 hover:text-white transition shrink-0"
+                                    >
+                                        Elimina
+                                    </button>
+                                </div>
+                            `;
+                        }).join('');
+
+                        listEl.querySelectorAll('.del-sess-btn').forEach(btn => {
+                            btn.addEventListener('click', () => {
+                                const id = btn.getAttribute('data-del-session');
+                                savedSessions = savedSessions.filter(item => item.id !== id);
+                                saveHistory();
+                                renderHistoryAndCompare();
+                                showToast('Sessione eliminata');
+                            });
+                        });
+                    }
+                }
+
+                updateComparisonLive();
+            }
+
+            function updateComparisonLive() {
+                const selEl = document.getElementById('compare-session-select');
+                const boxEl = document.getElementById('compare-session-summary');
+                const badgeEl = document.getElementById('compare-delta-badge');
+                if (!selEl || !boxEl || !badgeEl) return;
+
+                const target = savedSessions.find(s => s.id === selEl.value);
+                if (!target) {
+                    badgeEl.textContent = 'In attesa';
+                    badgeEl.className = 'px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-800 text-slate-300 border border-slate-700 tabular-nums';
+                    boxEl.textContent = 'Salva almeno una sessione per confrontare distanza, tempo e passo.';
+                    return;
+                }
+
+                const diffKm = distanceKm - target.distanceKm;
+                const diffSign = diffKm >= 0 ? '+' : '';
+                const targetPace = target.distanceKm > 0 ? formatPaceSecPerKm(target.durationSec / target.distanceKm) : '--:-- /km';
+
+                badgeEl.textContent = `${diffSign}${diffKm.toFixed(2).replace('.', ',')} km`;
+                badgeEl.className = `px-2 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums border ${
+                    diffKm >= 0
+                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30'
+                        : 'bg-amber-500/15 text-amber-300 border-amber-400/30'
+                }`;
+
+                boxEl.innerHTML = `
+                    <div class="flex flex-wrap items-center justify-between gap-2 tabular-nums">
+                        <span>Attuale: <strong class="text-white">${distanceKm.toFixed(2).replace('.', ',')} km</strong> (${formatDuration(elapsedSec)})</span>
+                        <span>Rif.: <strong class="text-teal-300">${target.distanceKm.toFixed(2).replace('.', ',')} km</strong> (${formatDuration(target.durationSec)} • ${targetPace})</span>
+                    </div>
+                `;
+            }
+
+            function renderTrainerPlan() {
+                const distKm = Number(document.getElementById('race-distance-select')?.value || 21.0975);
+                const targetStr = document.getElementById('race-target-time')?.value || '01:45:00';
+                const weeks = Number(document.getElementById('race-weeks-select')?.value || 12);
+
+                const totalTargetSec = parseTargetTimeToSec(targetStr);
+                const goalPaceSecPerKm = totalTargetSec / distKm;
+                const easyPaceSecPerKm = goalPaceSecPerKm * 1.15;
+                const tempoPaceSecPerKm = goalPaceSecPerKm * 0.96;
+
+                const box = document.getElementById('trainer-guidance-box');
+                const planEl = document.getElementById('trainer-weekly-plan');
+
+                const raceName = distKm > 30 ? 'Maratona (42,2 km)' : 'Mezza Maratona (21,1 km)';
+                if (box) {
+                    box.innerHTML = `
+                        <p class="font-extrabold text-teal-300">${raceName} • Obiettivo ${formatDuration(totalTargetSec)} (${weeks} sett.)</p>
+                        <p>Passo gara: <strong class="text-white tabular-nums">${formatPaceSecPerKm(goalPaceSecPerKm)}</strong> • Lento: <strong class="text-sky-300 tabular-nums">${formatPaceSecPerKm(easyPaceSecPerKm)}</strong> • Medio/Ritmo: <strong class="text-amber-300 tabular-nums">${formatPaceSecPerKm(tempoPaceSecPerKm)}</strong></p>
+                    `;
+                }
+
+                if (planEl) {
+                    const rows = [];
+                    for (let w = 1; w <= weeks; w++) {
+                        const isDeload = w % 4 === 0 && w < weeks;
+                        const progress = w / weeks;
+                        const baseLongKm = distKm > 30 ? 14 : 9;
+                        const peakLongKm = distKm > 30 ? 32 : 18;
+                        const longKm = isDeload
+                            ? Math.max(8, Math.round(baseLongKm + (peakLongKm - baseLongKm) * progress * 0.65))
+                            : Math.round(baseLongKm + (peakLongKm - baseLongKm) * progress);
+
+                        rows.push(`
+                            <div class="flex items-center justify-between gap-2 bg-slate-900/90 border border-slate-800 rounded-lg px-2.5 py-1 text-[10px] tabular-nums">
+                                <span class="font-extrabold text-white">Sett. ${w}/${weeks} ${isDeload ? '<span class="text-sky-300">(Scarico)</span>' : ''}</span>
+                                <span class="text-slate-300">Lungo: <strong class="text-teal-300">${longKm} km</strong> @ ${formatPaceSecPerKm(easyPaceSecPerKm)}</span>
+                            </div>
+                        `);
+                    }
+                    planEl.innerHTML = rows.join('');
+                }
+            }
+
+            function renderImportedTracksUi() {
+                const titleEl = document.getElementById('now-playing-title');
+                const metaEl = document.getElementById('playlist-track-meta');
+                const selEl = document.getElementById('imported-tracks-select');
+                const player = document.getElementById('custom-audio-player');
+
+                if (importedTracks.length === 0) {
+                    if (titleEl) titleEl.textContent = 'Nessun brano importato';
+                    if (metaEl) metaEl.textContent = 'Tocca "+ Importa Brani" per scegliere i tuoi file audio';
+                    if (selEl) {
+                        selEl.classList.add('hidden');
+                        selEl.innerHTML = '';
+                    }
+                    return;
+                }
+
+                if (currentTrackIdx < 0 || currentTrackIdx >= importedTracks.length) {
+                    currentTrackIdx = 0;
+                }
+                const trk = importedTracks[currentTrackIdx];
+                if (titleEl) titleEl.textContent = trk.name;
+                if (metaEl) metaEl.textContent = `Brano ${currentTrackIdx + 1} di ${importedTracks.length}`;
+
+                if (selEl) {
+                    selEl.classList.remove('hidden');
+                    selEl.innerHTML = importedTracks.map((item, i) =>
+                        `<option value="${i}">${i + 1}. ${item.name}</option>`
+                    ).join('');
+                    selEl.value = String(currentTrackIdx);
+                }
+
+                if (player && trk.url && player.getAttribute('data-loaded-url') !== trk.url) {
+                    player.src = trk.url;
+                    player.setAttribute('data-loaded-url', trk.url);
+                }
+            }
+
+            function selectImportedTrack(idx, autoPlay = false) {
+                if (importedTracks.length === 0) return;
+                const safeIdx = ((idx % importedTracks.length) + importedTracks.length) % importedTracks.length;
+                currentTrackIdx = safeIdx;
+                renderImportedTracksUi();
+                const player = document.getElementById('custom-audio-player');
+                if (autoPlay && player) {
+                    player.play().catch(() => {});
+                }
+            }
+
+            function switchPage(pageName) {
+                activePage = pageName === 'extras' ? 'extras' : 'stopwatch';
+                const pStop = document.getElementById('page-stopwatch');
+                const pExt = document.getElementById('page-extras');
+                const tabStop = document.getElementById('nav-tab-stopwatch');
+                const tabExt = document.getElementById('nav-tab-extras');
+
+                if (activePage === 'extras') {
+                    pStop?.classList.add('hidden');
+                    pExt?.classList.remove('hidden');
+                    if (tabExt) tabExt.className = 'min-h-[38px] py-1.5 rounded-xl text-xs font-black bg-teal-400 text-slate-950 transition';
+                    if (tabStop) tabStop.className = 'min-h-[38px] py-1.5 rounded-xl text-xs font-bold bg-slate-800/90 text-slate-200 hover:text-white border border-slate-700 transition';
+                    renderHistoryAndCompare();
+                    renderTrainerPlan();
+                } else {
+                    pExt?.classList.add('hidden');
+                    pStop?.classList.remove('hidden');
+                    if (tabStop) tabStop.className = 'min-h-[38px] py-1.5 rounded-xl text-xs font-black bg-teal-400 text-slate-950 transition';
+                    if (tabExt) tabExt.className = 'min-h-[38px] py-1.5 rounded-xl text-xs font-bold bg-slate-800/90 text-slate-200 hover:text-white border border-slate-700 transition';
+                    renderMetrics();
+                }
+            }
+
+            window.addEventListener('DOMContentLoaded', () => {
+                loadUserProfile();
+                loadHistory();
+                renderLaps();
+                updateGpsUi();
+                renderMetrics();
+                renderTrainerPlan();
+
+                document.getElementById('nav-tab-stopwatch')?.addEventListener('click', () => switchPage('stopwatch'));
+                document.getElementById('nav-tab-extras')?.addEventListener('click', () => switchPage('extras'));
+
+                document.querySelectorAll('.activity-btn').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const actKey = btn.getAttribute('data-activity');
+                        if (!ACTIVITIES[actKey]) return;
+                        activityType = actKey;
+                        document.querySelectorAll('.activity-btn').forEach(b => {
+                            const active = b.getAttribute('data-activity') === actKey;
+                            b.className = active
+                                ? 'activity-btn px-2 py-1 rounded-lg text-[10px] font-extrabold bg-teal-400 text-slate-950 transition'
+                                : 'activity-btn px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-800 text-slate-300 hover:text-white border border-slate-700 transition';
+                        });
+                        updateGpsUi();
+                        renderMetrics();
+                    });
+                });
+
+                document.getElementById('select-gps-sim-btn')?.addEventListener('click', () => setGpsMode('sim'));
+                document.getElementById('select-gps-real-btn')?.addEventListener('click', () => setGpsMode('real'));
+
+                document.getElementById('toggle-voice-km-btn')?.addEventListener('click', () => {
+                    voiceKmEnabled = !voiceKmEnabled;
+                    const btn = document.getElementById('toggle-voice-km-btn');
+                    if (btn) {
+                        btn.textContent = voiceKmEnabled ? '🔔 1 Km ON' : '🔕 1 Km OFF';
+                        btn.className = voiceKmEnabled
+                            ? 'px-2 py-1 rounded-lg text-[10px] font-extrabold bg-teal-400 text-slate-950 transition'
+                            : 'px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700 transition';
+                    }
+                    showToast(voiceKmEnabled ? 'Avviso ogni 1 km attivo' : 'Avviso ogni 1 km disattivato');
+                });
+
+                document.getElementById('test-voice-km-btn')?.addEventListener('click', () => {
+                    speakKmUpdate(Math.max(1, Math.floor(distanceKm)), true);
+                });
+
+                document.getElementById('weight-input')?.addEventListener('input', saveUserProfileFromInputs);
+                document.getElementById('age-input')?.addEventListener('input', saveUserProfileFromInputs);
+                document.getElementById('height-input')?.addEventListener('input', saveUserProfileFromInputs);
+                document.getElementById('start-pause-btn')?.addEventListener('click', () => setRunningState(!isRunning));
+                document.getElementById('lap-btn')?.addEventListener('click', addLap);
+                document.getElementById('finish-save-btn')?.addEventListener('click', saveCurrentSession);
+                document.getElementById('reset-session-btn')?.addEventListener('click', resetSession);
+
+                document.getElementById('audio-file-input')?.addEventListener('change', (e) => {
+                    const files = Array.from(e.target?.files || []);
+                    if (files.length === 0) return;
+                    const wasEmpty = importedTracks.length === 0;
+                    for (const file of files) {
+                        const url = URL.createObjectURL(file);
+                        const cleanName = file.name.replace(/\.[^/.]+$/, '');
+                        importedTracks.push({ name: cleanName, url });
+                    }
+                    if (wasEmpty) {
+                        selectImportedTrack(0, true);
+                    } else {
+                        renderImportedTracksUi();
+                    }
+                    showToast(`${files.length} ${files.length === 1 ? 'brano importato' : 'brani importati'}`);
+                    e.target.value = '';
+                });
+
+                document.getElementById('imported-tracks-select')?.addEventListener('change', (e) => {
+                    selectImportedTrack(Number(e.target.value), true);
+                });
+
+                document.getElementById('prev-track-btn')?.addEventListener('click', () => {
+                    if (importedTracks.length === 0) {
+                        showToast('Importa prima un brano');
+                        return;
+                    }
+                    selectImportedTrack(currentTrackIdx - 1, true);
+                });
+
+                document.getElementById('next-track-btn')?.addEventListener('click', () => {
+                    if (importedTracks.length === 0) {
+                        showToast('Importa prima un brano');
+                        return;
+                    }
+                    selectImportedTrack(currentTrackIdx + 1, true);
+                });
+
+                document.getElementById('custom-audio-player')?.addEventListener('ended', () => {
+                    if (importedTracks.length > 1) {
+                        selectImportedTrack(currentTrackIdx + 1, true);
+                    }
+                });
+
+                document.getElementById('compare-session-select')?.addEventListener('change', updateComparisonLive);
+
+                document.getElementById('clear-history-btn')?.addEventListener('click', () => {
+                    savedSessions = [];
+                    saveHistory();
+                    renderHistoryAndCompare();
+                    showToast('Storico svuotato');
+                });
+
+                document.getElementById('toggle-trainer-btn')?.addEventListener('click', () => {
+                    isTrainerOpen = !isTrainerOpen;
+                    const panel = document.getElementById('trainer-panel');
+                    const btn = document.getElementById('toggle-trainer-btn');
+                    if (panel) panel.classList.toggle('hidden', !isTrainerOpen);
+                    if (btn) btn.textContent = isTrainerOpen ? 'Chiudi Trainer' : 'Apri Trainer';
+                    if (isTrainerOpen) renderTrainerPlan();
+                });
+
+                document.getElementById('race-distance-select')?.addEventListener('change', renderTrainerPlan);
+                document.getElementById('race-target-time')?.addEventListener('input', renderTrainerPlan);
+                document.getElementById('race-weeks-select')?.addEventListener('change', renderTrainerPlan);
+
+                window.addEventListener('resize', drawRouteCanvas);
+            });
+        })();
+    </script>
+</body>
+</html>
